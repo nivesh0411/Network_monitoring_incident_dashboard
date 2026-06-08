@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UIS Network Operations Center - Portfolio Dashboard</title>
+  
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Tailwind Configuration -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            nocGreen: '#1D9E75',
+            nocAmber: '#BA7517',
+            nocRed: '#A32D2D',
+            nocBlue: '#185FA5',
+            nocDarkBg: '#080C14',
+            nocCardBg: '#0C111D',
+            nocBorder: '#1E293B',
+          },
+          fontFamily: {
+            sans: ['Outfit', 'sans-serif'],
+            mono: ['Share Tech Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  
+  <!-- Load Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <!-- Load React and ReactDOM (Production UMD) -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- Load Babel Standalone for In-Browser JSX Compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Load Chart.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  
+  <style>
+    /* Strict border specifications: 0.5px border, no box shadow, no gradients */
+    .noc-border {
+      border: 0.5px solid #1E293B !important;
+    }
+    .noc-border-b {
+      border-bottom: 0.5px solid #1E293B !important;
+    }
+    .noc-border-t {
+      border-top: 0.5px solid #1E293B !important;
+    }
+    .noc-border-l {
+      border-left: 0.5px solid #1E293B !important;
+    }
+    
+    /* Monospaced class overrides */
+    .font-mono-custom {
+      font-family: 'Share Tech Mono', monospace !important;
+    }
+    
+    .font-cli {
+      font-family: 'JetBrains Mono', monospace !important;
+    }
+
+    body {
+      background-color: #080C14;
+      color: #F1F5F9;
+      font-family: 'Outfit', sans-serif;
+    }
+
+    /* Custom scrollbar adjustments */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080C14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E293B;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body class="p-4 sm:p-6 md:p-8">
+
+  <!-- Root mount element -->
+  <div id="root"></div>
+
+  <!-- React component source compiling with Babel -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    /* ══════════════════════════════════════════════════════════════════════════
+       PORTFOLIO SIMULATION STATIC CONSTANTS
+       ══════════════════════════════════════════════════════════════════════════ */
+
+    const SEGMENTS = [
+      { 
+        id: 'seg-1', 
+        name: 'Segment 1: Core LAN', 
+        type: 'Layer 3 Core', 
+        uptime: 99.98, 
+        latency: 1.2, 
+        pktLoss: 0.01, 
+        nodes: 48, 
+        iface: 'Gi0/1 - Gi0/48', 
+        health: 'good' 
+      },
+      { 
+        id: 'seg-2', 
+        name: 'Segment 2: Branch-A', 
+        type: 'Access/WAN', 
+        uptime: 99.80, 
+        latency: 8.5, 
+        pktLoss: 0.14, 
+        nodes: 22, 
+        iface: 'Gi1/0/1 - Gi1/0/8', 
+        health: 'good' 
+      },
+      { 
+        id: 'seg-3', 
+        name: 'Segment 3: Branch-B', 
+        type: 'Access/WAN', 
+        uptime: 98.60, 
+        latency: 14.5, 
+        pktLoss: 0.63, 
+        nodes: 18, 
+        iface: 'Gi1/0/9 - Gi1/0/16', 
+        health: 'warn' 
+      },
+      { 
+        id: 'seg-4', 
+        name: 'Segment 4: WAN Edge', 
+        type: 'MPLS / Internet', 
+        uptime: 99.50, 
+        latency: 28.5, 
+        pktLoss: 0.31, 
+        nodes: 6, 
+        iface: 'Te0/0/0 - Te0/0/1', 
+        health: 'good' 
+      }
+    ];
+
+    const HOURS = ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '24:00'];
+    
+    const LATENCY_DATA = {
+      'Segment 1: Core LAN': [1.1, 1.2, 1.1, 1.2, 1.3, 1.1, 1.2, 1.2, 1.1, 1.3, 1.2, 1.1, 1.2],
+      'Segment 2: Branch-A': [7.9, 8.1, 8.6, 9.2, 8.4, 8.3, 8.5, 8.7, 8.4, 8.2, 8.1, 8.3, 8.5],
+      'Segment 3: Branch-B': [12.1, 13.4, 16.2, 18.9, 15.7, 14.2, 13.8, 14.9, 15.1, 16.3, 14.7, 13.9, 14.5],
+      'Segment 4: WAN Edge': [24.1, 26.3, 29.8, 33.1, 28.9, 27.4, 28.1, 29.3, 28.7, 27.9, 28.4, 27.8, 28.5]
+    };
+
+    const ALERTS = [
+      { 
+        id: 'INC-1041', 
+        sev: 'critical', 
+        title: 'OSPF Neighbor Adjacency Down — WAN Edge to Branch-B', 
+        seg: 'Segment 4: WAN Edge', 
+        time: '2026-05-18 02:17 UTC', 
+        proto: 'OSPF', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1040', 
+        sev: 'minor', 
+        title: 'SolarWinds NPM Polling Latency Elevated', 
+        seg: 'Segment 1: Core LAN', 
+        time: '2026-05-18 01:45 UTC', 
+        proto: 'SNMP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1039', 
+        sev: 'major', 
+        title: 'DNS Resolution Failures — Branch-A Windows Clients', 
+        seg: 'Segment 2: Branch-A', 
+        time: '2026-05-17 14:52 UTC', 
+        proto: 'DNS', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1038', 
+        sev: 'major', 
+        title: 'High Latency Threshold Breach — Branch-B Uplink (>20ms sustained)', 
+        seg: 'Segment 3: Branch-B', 
+        time: '2026-05-17 09:30 UTC', 
+        proto: 'ICMP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1036', 
+        sev: 'minor', 
+        title: 'SNMP Trap Flood — Core LAN Switch Gi0/22', 
+        seg: 'Segment 1: Core LAN', 
+        time: '2026-05-16 22:04 UTC', 
+        proto: 'SNMP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1035', 
+        sev: 'major', 
+        title: 'BGP Route Withdraw — Upstream ISP Prefix /20 Outage', 
+        seg: 'Segment 4: WAN Edge', 
+        time: '2026-05-16 18:11 UTC', 
+        proto: 'BGP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1034', 
+        sev: 'critical', 
+        title: 'NTP Synchronization Failure — All segments drifted >128ms', 
+        seg: 'Segment 1: Core LAN', 
+        time: '2026-05-16 08:44 UTC', 
+        proto: 'NTP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1033', 
+        sev: 'minor', 
+        title: 'Port Error Counters Elevated — Gi1/0/12 (Branch-B Switch)', 
+        seg: 'Segment 3: Branch-B', 
+        time: '2026-05-15 16:30 UTC', 
+        proto: 'STP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1031', 
+        sev: 'major', 
+        title: 'Packet Loss Spike >2% — Branch-B Uplink Interface', 
+        seg: 'Segment 3: Branch-B', 
+        time: '2026-05-15 11:22 UTC', 
+        proto: 'ICMP', 
+        state: 'investigating' 
+      },
+      { 
+        id: 'INC-1030', 
+        sev: 'minor', 
+        title: 'CPU Utilization >85% — Core L3 Switch', 
+        seg: 'Segment 1: Core LAN', 
+        time: '2026-05-14 07:15 UTC', 
+        proto: 'SNMP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1029', 
+        sev: 'critical', 
+        title: 'Interface Flapping Loop — Branch-A Uplink (STP Loop)', 
+        seg: 'Segment 2: Branch-A', 
+        time: '2026-05-13 23:50 UTC', 
+        proto: 'STP', 
+        state: 'resolved' 
+      },
+      { 
+        id: 'INC-1028', 
+        sev: 'info', 
+        title: 'PRTG Network Monitor Polling Agent Restarted', 
+        seg: 'Segment 1: Core LAN', 
+        time: '2026-05-13 08:00 UTC', 
+        proto: 'ICMP', 
+        state: 'resolved' 
+      }
+    ];
+
+    const RUNBOOKS = [
+      { 
+        id: 'RB-001', 
+        title: 'OSPF Neighbor Adjacency Down', 
+        tags: ['Routing', 'Critical'], 
+        trigger: 'OSPF neighbor drops from FULL to DOWN or fails to form adjacency.', 
+        steps: [
+          'Verify physical connectivity and interface status: show ip interface brief',
+          'Inspect OSPF process status and neighbor counts: show ip ospf neighbor',
+          'Check for specific neighbor state details: show ip ospf neighbor detail',
+          'Review interface MTU settings to detect mismatch: show ip interface Gi0/0',
+          'Check OSPF packet counters and drop logs: show ip ospf statistics',
+          'Verify network statements and area configuration: show running-config | section router ospf'
+        ], 
+        escalation: 'L3 Network Engineer (SLA: 15 minutes)' 
+      },
+      { 
+        id: 'RB-002', 
+        title: 'BGP Route Withdraw & Prefix Outage', 
+        tags: ['Routing', 'Critical'], 
+        trigger: 'BGP peer down or prefix count drops on WAN Edge router.', 
+        steps: [
+          'Verify external BGP session state: show ip bgp summary',
+          'Check detailed BGP neighbor negotiation state: show ip bgp neighbors <neighbor-ip>',
+          'Verify route advertised and received: show ip bgp neighbors <neighbor-ip> routes',
+          'Traceroute to ISP peer to isolate physical circuit failures: traceroute <neighbor-ip> source <local-ip>',
+          'Check for route-map or prefix-list policy block: show ip bgp template peer-policy',
+          'Perform soft outbound clear to force update exchange: clear ip bgp <neighbor-ip> soft'
+        ], 
+        escalation: 'ISP NOC & WAN Engineer (SLA: 15 minutes)' 
+      },
+      { 
+        id: 'RB-003', 
+        title: 'DNS Resolution Failure Triage', 
+        tags: ['DNS', 'Major'], 
+        trigger: 'Windows client name resolution failures; DNS server timeouts.', 
+        steps: [
+          'Test local DNS resolution via terminal: nslookup <hostname>',
+          'Verify DNS service status on server: show ip dns view',
+          'Inspect DNS cache and stats on gateway: show ip dns name-list',
+          'Check UDP port 53 traffic statistics: show ip traffic | include DNS',
+          'Review access-list hits on firewall for DNS drops: show access-lists | include 53',
+          'Clear local DNS resolver cache to force refresh: clear ip dns cache'
+        ], 
+        escalation: 'Active Directory/Sysadmin Lead (SLA: 20 minutes)' 
+      },
+      { 
+        id: 'RB-004', 
+        title: 'NTP Synchronization Failure', 
+        tags: ['System', 'Critical'], 
+        trigger: 'Clock drift exceeds 128ms on core devices, causing AD authentication failures.', 
+        steps: [
+          'View current NTP status and local clock source: show ntp status',
+          'Check NTP association and stratum levels: show ntp associations',
+          'Check firewall for UDP 123 rules and drop counters: show ip access-list | include 123',
+          'Inspect system logs for NTP synchronization events: show logging | include NTP',
+          'Reconfigure primary NTP master server target: ntp server 10.0.0.10 prefer',
+          'Force instant NTP clock synchronization sweep: ntp update-calendar'
+        ], 
+        escalation: 'Infrastructure Analyst (SLA: 30 minutes)' 
+      },
+      { 
+        id: 'RB-005', 
+        title: 'STP Broadcast Storm & Loop Prevention', 
+        tags: ['STP', 'Critical'], 
+        trigger: 'Broadcast storm (>85% port utilization) or STP root change alerts.', 
+        steps: [
+          'Inspect spanning-tree summary and root bridge configuration: show spanning-tree summary',
+          'View active STP topology changes and interface state: show spanning-tree detail',
+          'Locate high broadcast traffic interfaces: show interfaces summary',
+          'Enable BPDU guard on all access/edge ports: spanning-tree portfast bpduguard default',
+          'Identify port source of Topology Change Notifications: show spanning-tree interface Gi1/0/1',
+          'Disable flapping interface to break routing loop: shutdown'
+        ], 
+        escalation: 'Switch Infrastructure Lead (SLA: 10 minutes)' 
+      },
+      { 
+        id: 'RB-006', 
+        title: 'SNMP Trap Flood Mitigation', 
+        tags: ['SNMP', 'Minor'], 
+        trigger: 'Sustained high rates of SNMP traps (>500/min) from single switch.', 
+        steps: [
+          'Review active SNMP configuration parameters: show running-config | include snmp-server',
+          'Verify SNMP packets transmitted and dropped: show snmp',
+          'Check CPU overhead caused by SNMP management daemon: show processes cpu sorted | include snmp',
+          'View event logs to identify trapped warning triggers: show logging',
+          'Filter specific trap types to reduce flood rate: no snmp-server enable traps vtp',
+          'Adjust polling interval rate-limit rules on switch: snmp-server packetsize 1024'
+        ], 
+        escalation: 'NOC Systems Administrator (SLA: 60 minutes)' 
+      },
+      { 
+        id: 'RB-007', 
+        title: 'WAN Edge Link Failover Validation', 
+        tags: ['SD-WAN', 'Major'], 
+        trigger: 'Primary SD-WAN path failure; traffic fails back to backup LTE/MPLS.', 
+        steps: [
+          'Check SD-WAN path status and SLA thresholds: show sdwan control connections',
+          'Verify active WAN transport interfaces state: show ip interface brief',
+          'Inspect SD-WAN performance probe stats: show sdwan bfd sessions',
+          'Review policy routing and link prioritization: show sdwan policy from-vsmart',
+          'Check NAT translation tables for active failover paths: show ip nat translations',
+          'Verify routing path integrity to WAN edge: traceroute 8.8.8.8'
+        ], 
+        escalation: 'WAN/SD-WAN Solutions Lead (SLA: 20 minutes)' 
+      },
+      { 
+        id: 'RB-008', 
+        title: 'Site-to-Site VPN Tunnel Instability', 
+        tags: ['VPN', 'Major'], 
+        trigger: 'IPSec VPN tunnel flap; SLA latency exceeds 60ms on PRTG.', 
+        steps: [
+          'Check active ISAKMP (Phase 1) Security Associations: show crypto isakmp sa',
+          'Verify IPsec (Phase 2) Security Associations status: show crypto ipsec sa',
+          'Check for encryption/decryption packet drop counts: show crypto ipsec sa | include pkts',
+          'Verify pre-shared key or certificate validation configuration: show crypto map',
+          'Refresh/reset active ISAKMP associations: clear crypto isakmp sa',
+          'Validate internet connectivity to remote gateway peer: ping <peer-ip>'
+        ], 
+        escalation: 'Security Operations Center (SLA: 25 minutes)' 
+      },
+      { 
+        id: 'RB-009', 
+        title: 'DHCP IP Address Pool Exhaustion', 
+        tags: ['DHCP', 'Major'], 
+        trigger: 'DHCP pool utilization exceeds 80% on branch gateway.', 
+        steps: [
+          'Verify active DHCP lease assignments count: show ip dhcp binding',
+          'Check total address range usage statistics per pool: show ip dhcp pool',
+          'Identify active ARP table mappings to cross-reference: show ip arp',
+          'Clear expired and inactive DHCP lease bindings: clear ip dhcp binding *',
+          'Search switch logs for rogue DHCP server instances: show ip dhcp snooping binding',
+          'Temporary lease duration shortening to free IP space: ip dhcp pool <name>'
+        ], 
+        escalation: 'Network Systems Admin (SLA: 30 minutes)' 
+      },
+      { 
+        id: 'RB-010', 
+        title: 'Firewall ACL Legitimate Traffic Block', 
+        tags: ['ACL', 'Minor'], 
+        trigger: 'App team reports timeout; SolarWinds NetFlow indicates drop.', 
+        steps: [
+          'Inspect specific firewall access-list definitions: show access-lists',
+          'Verify access-list match/hit counts: show access-lists <acl-name> | include <destination-ip>',
+          'Trace traffic routing path inside gateway: packet-tracer input inside tcp <source-ip> 1024 <destination-ip> 443',
+          'Review NetFlow drop statistics on firewall interface: show flow monitor',
+          'Check system logging for denied packet logs: show logging | include denied',
+          'Apply temporary permissive ACL rule with logging enabled: ip access-list extended <acl-name>'
+        ], 
+        escalation: 'SecOps Analyst (SLA: 45 minutes)' 
+      },
+      { 
+        id: 'RB-011', 
+        title: 'CPU Utilization Spike Triage (>85%)', 
+        tags: ['CPU Spike', 'Major'], 
+        trigger: 'Core L3 switch CPU utilization alerts in SolarWinds.', 
+        steps: [
+          'Display overall CPU utilization metrics: show cpu-utilization',
+          'Check CPU processes sorted by highest utilization: show processes cpu sorted',
+          'Verify packet forwarding rates and interface drops: show interfaces summary',
+          'Review hardware-rate-limiter configuration policies: show platform hardware rate-limiter',
+          'Inspect active SNMP and management plane overhead: show processes cpu history',
+          'Disable active packet debug trace logging if running: undebug all'
+        ], 
+        escalation: 'Network Hardware Engineer (SLA: 30 minutes)' 
+      },
+      { 
+        id: 'RB-012', 
+        title: 'Packet Loss Spike Diagnosis (>2%)', 
+        tags: ['Packet Loss', 'Major'], 
+        trigger: 'PRTG ICMP sensor registers sustained packet loss.', 
+        steps: [
+          'Check interface status and error counters: show interfaces',
+          'View physical CRC and input queue drops: show interfaces counters errors',
+          'Run extended ping with large packet sizes to test MTU: ping <destination-ip> size 1500 repeat 100',
+          'Review active Quality of Service queue mappings: show policy-map interface',
+          'Review buffer allocation failure logs on switch: show buffers',
+          'Isolate intermediate hops with trace path: traceroute <destination-ip>'
+        ], 
+        escalation: 'Telecommunications Engineer (SLA: 20 minutes)' 
+      },
+      { 
+        id: 'RB-013', 
+        title: 'PRTG False Positive Triage', 
+        tags: ['PRTG False Positive', 'Minor'], 
+        trigger: 'PRTG sensor alerts down; no secondary confirmation in SolarWinds.', 
+        steps: [
+          'Check target device status on parallel poller: ping <device-ip> repeat 10',
+          'Verify device SNMP port 161 access state: show snmp',
+          'Validate SNMP access control list settings: show running-config | include snmp-server community',
+          'Verify PRTG polling agent CPU and network interface: show ip route <prtg-probe-ip>',
+          'Re-run manual polling sweep from PRTG web GUI console.',
+          'Adjust PRTG sensor threshold parameters if response delayed: show snmp engineID'
+        ], 
+        escalation: 'PRTG Admin team (SLA: 60 minutes)' 
+      },
+      { 
+        id: 'RB-014', 
+        title: 'Interface Input/Output Errors Elevated', 
+        tags: ['Interface Errors', 'Minor'], 
+        trigger: 'Input errors, CRC, or frame errors exceed 0.1% on Branch Access/WAN port.', 
+        steps: [
+          'Check specific interface error counters details: show interfaces Gi1/0/12',
+          'Inspect interface physical hardware and status: show interfaces Gi1/0/12 status',
+          'Check optical diagnostic metrics for fiber SFP interface: show interfaces Gi1/0/12 transceiver',
+          'Review port speed/duplex setting parameters: show interfaces Gi1/0/12 | include Duplex',
+          'Clear interface counters to track active rate: clear counters Gi1/0/12',
+          'Reseat SFP transceiver module during scheduled maintenance window.'
+        ], 
+        escalation: 'Field Operations Tech (SLA: 90 minutes)' 
+      },
+      { 
+        id: 'RB-015', 
+        title: 'WAN Failover and Route Instability', 
+        tags: ['WAN Failover', 'Critical'], 
+        trigger: 'Sustained routing recalculation loops or unexpected tunnel flaps.', 
+        steps: [
+          'View active routing table summary metrics: show ip route summary',
+          'View OSPF routing calculation event counters: show ip ospf statistics',
+          'Review interface topology changes history log: show ip ospf event-log',
+          'Search logs for duplicate router IP configurations: show logging | include duplicate',
+          'Trace path loop interfaces inside subnet: traceroute <destination-ip> source <local-ip>',
+          'Apply administrative route filtering controls to stop loop: ip route-map'
+        ], 
+        escalation: 'Principal Solutions Architect (SLA: 10 minutes)' 
+      }
+    ];
+
+    const RCA_LOGS = [
+      {
+        id: 'INC-1041',
+        title: 'OSPF Neighbor Adjacency Down — WAN Edge to Branch-B',
+        resolvedTime: '2026-05-18 03:04 UTC',
+        duration: '47 Minutes',
+        cause: 'An MTU mismatch was introduced on the Branch-B uplink switch interface (set to 1480 bytes) after a remote IOS firmware patch. The WAN Edge router maintained the standard MTU of 1500 bytes. This caused OSPF Database Description (DBD) packets exceeding 1480 bytes to be silently fragmented and dropped, preventing the neighbors from establishing a FULL state (stuck in EXSTART).',
+        impact: 'Total loss of inter-VLAN routing and external internet transit for Branch-B (Admin). Scope: 18 corporate nodes down, 25 admin/administrative staff unable to reach internal database servers.',
+        steps: [
+          'Verified physical Layer 1 link status and validated that ping to gateway interface is operational.',
+          'Checked OSPF neighbor list: observed neighbor stuck in EXSTART state.',
+          'Run show ip ospf neighbor detail to verify MTU mismatch packet drops.',
+          'Executed large packet ping sweeps with DF-bit set to confirm MTU path drop at 1481 bytes.',
+          'Identified Branch-B interface configured to ip mtu 1480.',
+          'Corrected Branch-B uplink interface MTU back to 1500 bytes.'
+        ],
+        fix: "Set 'ip mtu 1500' on the Branch-B uplink and added OSPF MTU mismatch alarms in SolarWinds NPM. Implemented an automated script in Ansible to check for MTU configuration drift across all branch routers."
+      },
+      {
+        id: 'INC-1039',
+        title: 'DNS Resolution Failures — Branch-A Windows Clients',
+        resolvedTime: '2026-05-17 15:15 UTC',
+        duration: '23 Minutes',
+        cause: 'The Windows Server primary DNS forwarder list was hardcoded with a decommissioned active directory domain controller IP address (10.0.0.53) following a server migration. External domain forwarding fell back to an unrouteable network path, leading to DNS lookup failures for external assets.',
+        impact: 'All 22 engineering nodes in Branch-A unable to resolve public domain names or corporate SaaS tools. 45 engineering users impacted, halting ongoing CI/CD builds.',
+        steps: [
+          'Performed local client lookup test: nslookup google.com returned server timeout.',
+          'Traced DNS traffic on UDP 53 to verify outbound packet transmission to 10.0.0.53.',
+          'Verified domain controller 10.0.0.53 was shut down and offline.',
+          'Checked DNS server logs: verified repeated SERVFAIL errors from forwarder targets.',
+          'Configured new DNS forwarder targets pointing to 10.0.2.10 and 8.8.8.8.',
+          'Flushed local client and server-side DNS caches to force instant query resolution.'
+        ],
+        fix: 'Updated DNS forwarder configs via active directory GPO policies to assign redundant local query IPs (10.0.2.10 & 10.0.2.11) and added target reachability alarms to PRTG.'
+      },
+      {
+        id: 'INC-1034',
+        title: 'NTP Synchronization Failure — All segments drifted >128ms',
+        resolvedTime: '2026-05-16 09:56 UTC',
+        duration: '72 Minutes',
+        cause: 'A local power fluctuation in the UIS Server room caused the primary Stratum-1 GPS NTP appliance to reboot into an unconfigured standby mode. As internal devices drifted by more than 128ms from the local clock over a 40-minute window, Kerberos and Active Directory authentication tokens began to be rejected.',
+        impact: 'Enterprise-wide directory authentication failures affecting Core LAN, Branch-A, and Branch-B. Over 150 administrative and engineering users experienced locked accounts and SSO rejection.',
+        steps: [
+          'Reviewed Active Directory authentication error logs: identified clock skew failures.',
+          'Checked NTP status on Core: show ntp status showed master clock unsynchronized.',
+          'Verified Layer 3 connectivity to the primary Stratum-1 appliance IP.',
+          'Confirmed GPS NTP hardware was stuck in a reboot cycle via physical check.',
+          'Forced NTP clock synchronization using backup public pool servers.',
+          'Triggered domain controller resync using w32tm /resync /force.'
+        ],
+        fix: 'Connected the GPS NTP appliance to a redundant UPS power block, configured secondary NTP server targets from public NTP pools, and set the PRTG alert threshold for clock drift to a strict 50ms.'
+      }
+    ];
+
+    const SLA_KPI_SUMMARY = [
+      { label: 'Overall MTTR (Before)', value: '325', unit: 'minutes avg', badge: null, color: 'text-slate-300' },
+      { label: 'Overall MTTR (After)', value: '260', unit: 'minutes avg', badge: '↓ 20%', badgeColor: 'bg-nocGreen/10 text-nocGreen', color: 'text-nocGreen' },
+      { label: 'Incidents Documented', value: '15+', unit: 'with runbooks', badge: null, color: 'text-slate-300' },
+      { label: 'SLA Compliance Rate', value: '97%', unit: 'ITIL-aligned', badge: '↑ from 91%', badgeColor: 'bg-nocGreen/10 text-nocGreen', color: 'text-nocGreen' }
+    ];
+
+    const SLA_TIER_TABLE = [
+      { tier: 'P1', name: 'P1 — Critical (Network Down)', target: 60, before: 85, after: 68, compliance: 96 },
+      { tier: 'P2', name: 'P2 — Major (Degraded Service)', target: 240, before: 310, after: 248, compliance: 94 },
+      { tier: 'P3', name: 'P3 — Minor (Single Device)', target: 480, before: 530, after: 424, compliance: 98 },
+      { tier: 'P4', name: 'P4 — Info / Maintenance', target: 1440, before: 1375, after: 1100, compliance: 100 }
+    ];
+
+
+    /* ══════════════════════════════════════════════════════════════════════════
+       MAIN DASHBOARD REACT COMPONENT
+       ══════════════════════════════════════════════════════════════════════════ */
+
+    function NetworkNocDashboard() {
+      const [activeTab, setActiveTab] = useState('segments');
+      const [alertFilter, setAlertFilter] = useState('all');
+      const [runbookSearch, setRunbookSearch] = useState('');
+      const [expandedRunbooks, setExpandedRunbooks] = useState({});
+      const [utcTime, setUtcTime] = useState('');
+
+      const latencyChartRef = useRef(null);
+      const pktChartRef = useRef(null);
+      const latencyCanvasRef = useRef(null);
+      const pktCanvasRef = useRef(null);
+
+      // Handle clock ticks in UTC format
+      useEffect(() => {
+        const updateClock = () => {
+          const now = new Date();
+          const pad = (n) => String(n).padStart(2, '0');
+          const dateStr = now.toISOString().replace('T', ' ').slice(0, 19);
+          setUtcTime(`${dateStr} UTC`);
+        };
+        updateClock();
+        const interval = setInterval(updateClock, 1000);
+        return () => clearInterval(interval);
+      }, []);
+
+      // Manage Chart.js instantiations
+      useEffect(() => {
+        if (activeTab === 'segments' && latencyCanvasRef.current && pktCanvasRef.current) {
+          // Tear down existing chart instances if present
+          if (latencyChartRef.current) {
+            latencyChartRef.current.destroy();
+          }
+          if (pktChartRef.current) {
+            pktChartRef.current.destroy();
+          }
+
+          const gridLineColor = 'rgba(30, 41, 59, 0.5)';
+          const textConfig = {
+            color: '#94A3B8',
+            font: {
+              family: 'Outfit',
+              size: 11
+            }
+          };
+
+          // Initialize Latency Trend Line Chart
+          const ctx1 = latencyCanvasRef.current.getContext('2d');
+          latencyChartRef.current = new Chart(ctx1, {
+            type: 'line',
+            data: {
+              labels: HOURS,
+              datasets: Object.keys(LATENCY_DATA).map((segName, index) => {
+                const colors = ['#1D9E75', '#185FA5', '#BA7517', '#A32D2D'];
+                return {
+                  label: segName,
+                  data: LATENCY_DATA[segName],
+                  borderColor: colors[index],
+                  backgroundColor: `${colors[index]}08`,
+                  borderWidth: 1.5,
+                  pointRadius: 2.5,
+                  pointBackgroundColor: colors[index],
+                  tension: 0.25,
+                  fill: false
+                };
+              })
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: {
+                  position: 'bottom',
+                  labels: {
+                    color: '#94A3B8',
+                    font: { family: 'Outfit', size: 10 },
+                    boxWidth: 8
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: '#94A3B8', font: { family: 'Share Tech Mono', size: 10 } }
+                },
+                y: {
+                  grid: { color: gridLineColor },
+                  ticks: { color: '#94A3B8', font: { family: 'Share Tech Mono', size: 10 } },
+                  title: { display: true, text: 'Latency (ms)', color: '#94A3B8', font: { family: 'Outfit', size: 10 } }
+                }
+              }
+            }
+          });
+
+          // Initialize Packet Loss Comparison Bar Chart
+          const ctx2 = pktCanvasRef.current.getContext('2d');
+          pktChartRef.current = new Chart(ctx2, {
+            type: 'bar',
+            data: {
+              labels: ['Core LAN', 'Branch-A', 'Branch-B', 'WAN Edge'],
+              datasets: [{
+                label: 'Packet Loss (%)',
+                data: [0.01, 0.14, 0.63, 0.31],
+                backgroundColor: ['#1D9E75', '#1D9E75', '#BA7517', '#1D9E75'],
+                borderWidth: 0,
+                borderRadius: 2
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false }
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: '#94A3B8', font: { family: 'Outfit', size: 11 } }
+                },
+                y: {
+                  grid: { color: gridLineColor },
+                  ticks: { color: '#94A3B8', font: { family: 'Share Tech Mono', size: 10 } },
+                  title: { display: true, text: 'Packet Loss (%)', color: '#94A3B8', font: { family: 'Outfit', size: 10 } }
+                }
+              }
+            }
+          });
+        }
+
+        // Cleanup charts on unmount or tab change
+        return () => {
+          if (latencyChartRef.current) {
+            latencyChartRef.current.destroy();
+            latencyChartRef.current = null;
+          }
+          if (pktChartRef.current) {
+            pktChartRef.current.destroy();
+            pktChartRef.current = null;
+          }
+        };
+      }, [activeTab]);
+
+      // Toggle expanded state for runbooks accordions
+      const toggleRunbook = (id) => {
+        setExpandedRunbooks(prev => ({
+          ...prev,
+          [id]: !prev[id]
+        }));
+      };
+
+      // Filter Alerts
+      const filteredAlerts = alertFilter === 'all' 
+        ? ALERTS 
+        : ALERTS.filter(alert => alert.sev === alertFilter);
+
+      // Filter Runbooks
+      const filteredRunbooks = RUNBOOKS.filter(rb => {
+        const query = runbookSearch.toLowerCase();
+        return (
+          rb.id.toLowerCase().includes(query) ||
+          rb.title.toLowerCase().includes(query) ||
+          rb.tags.some(tag => tag.toLowerCase().includes(query))
+        );
+      });
+
+      return (
+        <div className="max-w-7xl mx-auto flex flex-col gap-6">
+          
+          {/* HEADER SECTION */}
+          <header className="noc-border bg-nocCardBg rounded-md p-4 sm:p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div className="flex flex-col gap-1">
+              <h1 className="text-lg font-bold text-slate-100 uppercase tracking-wide">
+                Network Monitoring & Incident Troubleshooting System
+              </h1>
+              <div className="flex items-center gap-2 text-xs font-mono-custom text-slate-400">
+                <span>University of Illinois Springfield</span>
+                <span className="text-slate-600">|</span>
+                <span>SD-WAN, SolarWinds, PRTG Lab Simulation</span>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4 bg-nocDarkBg/60 px-4 py-2 rounded noc-border self-stretch sm:self-auto justify-between sm:justify-start">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-nocGreen animate-pulse"></span>
+                <span className="text-xs uppercase font-medium tracking-wider text-nocGreen font-mono-custom">
+                  Monitoring Active
+                </span>
+              </div>
+              <span className="text-xs text-slate-400 font-mono-custom border-l border-slate-800 pl-4 min-w-[150px] text-right">
+                {utcTime || 'LOADING UTC TIME...'}
+              </span>
+            </div>
+          </header>
+
+          {/* TAB NAVIGATION */}
+          <nav className="flex flex-wrap p-1 gap-1 bg-nocCardBg rounded noc-border">
+            {[
+              { id: 'segments', label: 'Network Segments', icon: '◈' },
+              { id: 'alerts', label: 'Live Alert Feed', icon: '◉', count: ALERTS.filter(a => a.state !== 'resolved').length },
+              { id: 'runbooks', label: 'ITIL Runbooks', icon: '▤', suffix: '(15)' },
+              { id: 'rca', label: 'RCA Log', icon: '◎' },
+              { id: 'sla', label: 'SLA Compliance', icon: '▣' }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded text-xs font-medium uppercase transition-all tracking-wider ${
+                  activeTab === tab.id 
+                    ? 'bg-nocDarkBg text-slate-100 noc-border font-semibold' 
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/20'
+                }`}
+              >
+                <span className="text-sm leading-none opacity-80">{tab.icon}</span>
+                <span>{tab.label}</span>
+                {tab.count !== undefined && tab.count > 0 && (
+                  <span className="bg-nocRed text-white text-[9px] px-1.5 py-0.5 rounded font-mono-custom font-bold leading-none ml-1">
+                    {tab.count}
+                  </span>
+                )}
+                {tab.suffix && (
+                  <span className="text-[10px] text-slate-500 font-normal ml-0.5">{tab.suffix}</span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          {/* MODULE PANELS CONTENT */}
+          <main className="min-h-[500px]">
+            
+            {/* MODULE 1: NETWORK SEGMENT OVERVIEW */}
+            {activeTab === 'segments' && (
+              <div className="flex flex-col gap-6 animate-[fadeIn_0.2s_ease-out]">
+                
+                {/* Metric Cards Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {SEGMENTS.map(seg => {
+                    const isWarn = seg.health === 'warn';
+                    const isCrit = seg.health === 'crit';
+                    const healthColor = isCrit ? 'bg-nocRed' : isWarn ? 'bg-nocAmber' : 'bg-nocGreen';
+                    const textHealth = isCrit ? 'text-nocRed' : isWarn ? 'text-nocAmber' : 'text-nocGreen';
+                    
+                    return (
+                      <div key={seg.id} className="bg-nocCardBg p-5 rounded noc-border flex flex-col justify-between hover:border-slate-700/60 transition-colors">
+                        <div className="flex justify-between items-start mb-4">
+                          <h3 className="font-semibold text-slate-200 text-sm tracking-wide">{seg.name}</h3>
+                          <span className="text-[10px] font-mono-custom text-slate-400 bg-nocDarkBg px-2 py-0.5 rounded noc-border">
+                            {seg.type}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col gap-2.5 my-3">
+                          <div className="flex justify-between text-xs font-mono-custom">
+                            <span className="text-slate-400">Uptime</span>
+                            <span className="text-nocGreen font-semibold">{seg.uptime}%</span>
+                          </div>
+                          <div className="flex justify-between text-xs font-mono-custom">
+                            <span className="text-slate-400">Avg Latency</span>
+                            <span className={seg.latency > 20 ? 'text-nocRed font-semibold' : seg.latency > 10 ? 'text-nocAmber font-semibold' : 'text-slate-200'}>
+                              {seg.latency} ms
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-xs font-mono-custom">
+                            <span className="text-slate-400">Packet Loss</span>
+                            <span className={seg.pktLoss > 0.5 ? 'text-nocRed font-semibold' : seg.pktLoss > 0.2 ? 'text-nocAmber font-semibold' : 'text-nocGreen'}>
+                              {seg.pktLoss}%
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-xs font-mono-custom">
+                            <span className="text-slate-400">Node Count</span>
+                            <span className="text-slate-200">{seg.nodes}</span>
+                          </div>
+                          <div className="flex justify-between text-xs font-mono-custom border-t border-slate-800/40 pt-2">
+                            <span className="text-slate-500">Interface</span>
+                            <span className="text-slate-400 text-[10px] font-mono-custom">{seg.iface}</span>
+                          </div>
+                        </div>
+
+                        {/* Visual Health Indicator */}
+                        <div className="w-full h-1 bg-nocDarkBg rounded mt-2 overflow-hidden">
+                          <div className={`h-full ${healthColor}`} style={{ width: `${Math.max(5, (seg.uptime - 97) / 3 * 100)}%` }}></div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Performance Charts */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-nocCardBg p-5 rounded noc-border">
+                  <div className="flex flex-col gap-3">
+                    <h3 className="text-xs uppercase font-bold tracking-wider text-slate-400">
+                      24-Hour Latency Baselines (Segment Trend Comparison)
+                    </h3>
+                    <div className="h-[280px] w-full relative">
+                      <canvas ref={latencyCanvasRef}></canvas>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    <h3 className="text-xs uppercase font-bold tracking-wider text-slate-400">
+                      Packet Loss Analysis (Sustained Real-Time %)
+                    </h3>
+                    <div className="h-[280px] w-full relative">
+                      <canvas ref={pktCanvasRef}></canvas>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            )}
+
+            {/* MODULE 2: LIVE ALERT FEED */}
+            {activeTab === 'alerts' && (
+              <div className="flex flex-col gap-4 animate-[fadeIn_0.2s_ease-out]">
+                
+                {/* Filters */}
+                <div className="flex items-center justify-between flex-wrap gap-4 bg-nocCardBg p-4 rounded noc-border">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-2">
+                      Severity Filter:
+                    </span>
+                    {['all', 'critical', 'major', 'minor', 'info'].map(filter => (
+                      <button
+                        key={filter}
+                        onClick={() => setAlertFilter(filter)}
+                        className={`text-[10px] font-bold px-3 py-1.5 rounded uppercase tracking-wider transition-colors ${
+                          alertFilter === filter
+                            ? 'bg-slate-700 text-white font-semibold'
+                            : 'bg-nocDarkBg text-slate-400 hover:text-slate-200 noc-border'
+                        }`}
+                      >
+                        {filter}
+                      </button>
+                    ))}
+                  </div>
+
+                  <span className="text-xs font-mono-custom text-slate-400">
+                    Active System Alerts: {filteredAlerts.length} / {ALERTS.length}
+                  </span>
+                </div>
+
+                {/* Alerts List */}
+                <div className="flex flex-col gap-2">
+                  {filteredAlerts.map(alert => {
+                    const isCrit = alert.sev === 'critical';
+                    const isMaj = alert.sev === 'major';
+                    const isMin = alert.sev === 'minor';
+                    
+                    const leftBorder = isCrit 
+                      ? 'border-l-[4px] border-l-nocRed' 
+                      : isMaj 
+                        ? 'border-l-[4px] border-l-nocAmber' 
+                        : isMin 
+                          ? 'border-l-[4px] border-l-nocBlue' 
+                          : 'border-l-[4px] border-l-nocGreen';
+                    
+                    const sevBadgeColor = isCrit
+                      ? 'bg-nocRed/10 text-nocRed border-nocRed/30'
+                      : isMaj
+                        ? 'bg-nocAmber/10 text-nocAmber border-nocAmber/30'
+                        : isMin
+                          ? 'bg-nocBlue/10 text-nocBlue border-nocBlue/30'
+                          : 'bg-nocGreen/10 text-nocGreen border-nocGreen/30';
+
+                    const stateBadgeColor = alert.state === 'resolved'
+                      ? 'text-nocGreen bg-nocGreen/10 border-nocGreen/20'
+                      : alert.state === 'investigating'
+                        ? 'text-nocAmber bg-nocAmber/10 border-nocAmber/20'
+                        : 'text-nocRed bg-nocRed/10 border-nocRed/20';
+
+                    return (
+                      <div 
+                        key={alert.id} 
+                        className={`bg-nocCardBg p-4 rounded noc-border flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:border-slate-800 ${leftBorder}`}
+                      >
+                        <div className="flex items-center gap-3 self-stretch md:self-auto justify-between md:justify-start">
+                          <span className={`text-[9px] font-bold tracking-wider px-2 py-0.5 rounded uppercase border ${sevBadgeColor} font-mono-custom`}>
+                            {alert.sev}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-400 font-mono-custom">
+                            {alert.id}
+                          </span>
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <h4 className="text-sm font-semibold text-slate-200 leading-snug">
+                            {alert.title}
+                          </h4>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-slate-500 font-mono-custom">
+                            <span>{alert.seg}</span>
+                            <span className="text-slate-700">•</span>
+                            <span>Proto: <strong className="text-slate-400 font-normal">{alert.proto}</strong></span>
+                            <span className="text-slate-700">•</span>
+                            <span>{alert.time}</span>
+                          </div>
+                        </div>
+
+                        <span className={`text-[10px] font-bold uppercase px-3 py-1 rounded tracking-wider font-mono-custom border ${stateBadgeColor}`}>
+                          {alert.state}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  {filteredAlerts.length === 0 && (
+                    <div className="text-center py-12 bg-nocCardBg rounded noc-border text-slate-400 text-sm">
+                      No alerts found with the selected filter.
+                    </div>
+                  )}
+                </div>
+
+              </div>
+            )}
+
+            {/* MODULE 3: RUNBOOK PANEL (EXACTLY 15 RUNBOOKS) */}
+            {activeTab === 'runbooks' && (
+              <div className="flex flex-col gap-4 animate-[fadeIn_0.2s_ease-out]">
+                
+                {/* Search Bar */}
+                <div className="bg-nocCardBg p-4 rounded noc-border">
+                  <input
+                    type="text"
+                    value={runbookSearch}
+                    onChange={(e) => setRunbookSearch(e.target.value)}
+                    placeholder="Search exactly 15 active NOC runbooks by ID, title, or tags..."
+                    className="w-full bg-nocDarkBg text-slate-200 text-sm p-3 rounded noc-border focus:border-slate-600 outline-none"
+                  />
+                </div>
+
+                {/* Runbooks Accordions */}
+                <div className="flex flex-col gap-2.5">
+                  {filteredRunbooks.map(rb => {
+                    const isOpen = !!expandedRunbooks[rb.id];
+                    return (
+                      <div key={rb.id} className="bg-nocCardBg rounded noc-border overflow-hidden">
+                        
+                        {/* Header click strip */}
+                        <div 
+                          onClick={() => toggleRunbook(rb.id)}
+                          className="p-4 flex justify-between items-center cursor-pointer hover:bg-slate-800/10 transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 mr-4">
+                            <span className="text-xs font-semibold text-slate-400 font-mono-custom bg-nocDarkBg px-2 py-0.5 rounded noc-border">
+                              {rb.id}
+                            </span>
+                            <h4 className="text-sm font-semibold text-slate-200 truncate">
+                              {rb.title}
+                            </h4>
+                          </div>
+
+                          <div className="flex items-center gap-3 flex-shrink-0">
+                            <div className="flex gap-1.5 hidden sm:flex">
+                              {rb.tags.map(tag => {
+                                const isCrit = tag === 'Critical';
+                                const tagColor = isCrit 
+                                  ? 'bg-nocRed/10 text-nocRed border-nocRed/20' 
+                                  : 'bg-nocBlue/10 text-nocBlue border-nocBlue/20';
+                                return (
+                                  <span key={tag} className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase border ${tagColor}`}>
+                                    {tag}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            <span className="text-slate-500 font-bold transition-transform" style={{ transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}>
+                              ▼
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Accordion Body */}
+                        {isOpen && (
+                          <div className="p-5 bg-nocDarkBg/40 border-t border-slate-900/60 flex flex-col gap-4">
+                            
+                            <div>
+                              <h5 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                                Trigger Condition
+                              </h5>
+                              <p className="text-xs text-slate-300 bg-nocDarkBg p-2.5 rounded noc-border">
+                                {rb.trigger}
+                              </p>
+                            </div>
+
+                            <div>
+                              <h5 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                                6 Numbered Diagnosis Steps (Cisco IOS Troubleshooting CLI)
+                              </h5>
+                              <ol className="flex flex-col gap-2">
+                                {rb.steps.map((step, idx) => {
+                                  // Find the CLI command inside the text and style it
+                                  const parts = step.split(':');
+                                  const label = parts[0];
+                                  const cli = parts[1];
+                                  
+                                  return (
+                                    <li key={idx} className="flex gap-3 text-xs leading-relaxed text-slate-300">
+                                      <span className="font-mono-custom text-slate-500 w-5 text-right font-bold bg-nocDarkBg/60 rounded px-1 flex-shrink-0">
+                                        0{idx + 1}
+                                      </span>
+                                      <div className="flex-1">
+                                        {cli ? (
+                                          <div>
+                                            <span>{label}: </span>
+                                            <code className="text-nocBlue bg-nocDarkBg px-2 py-0.5 rounded font-cli text-[11px] font-semibold border border-slate-900/60 inline-block mt-0.5">
+                                              {cli.trim()}
+                                            </code>
+                                          </div>
+                                        ) : (
+                                          <span>{step}</span>
+                                        )}
+                                      </div>
+                                    </li>
+                                  );
+                                })}
+                              </ol>
+                            </div>
+
+                            <div className="border-t border-slate-900/40 pt-3 flex flex-col sm:flex-row justify-between sm:items-center gap-2">
+                              <div>
+                                <h5 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                  Escalation SLA Target
+                                </h5>
+                                <p className="text-xs text-nocAmber font-semibold mt-0.5">
+                                  {rb.escalation}
+                                </p>
+                              </div>
+                              <div className="flex gap-1.5 sm:hidden">
+                                {rb.tags.map(tag => (
+                                  <span key={tag} className="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase border bg-slate-800 border-slate-700 text-slate-400">
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                          </div>
+                        )}
+
+                      </div>
+                    );
+                  })}
+
+                  {filteredRunbooks.length === 0 && (
+                    <div className="text-center py-12 bg-nocCardBg rounded noc-border text-slate-400 text-sm">
+                      No runbooks matched the search criteria.
+                    </div>
+                  )}
+                </div>
+
+              </div>
+            )}
+
+            {/* MODULE 4: ROOT CAUSE ANALYSIS LOG */}
+            {activeTab === 'rca' && (
+              <div className="flex flex-col gap-6 animate-[fadeIn_0.2s_ease-out]">
+                {RCA_LOGS.map(rca => (
+                  <div key={rca.id} className="bg-nocCardBg p-6 rounded noc-border flex flex-col gap-4">
+                    
+                    {/* Header */}
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800/80 pb-4">
+                      <div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs font-semibold text-slate-400 font-mono-custom bg-nocDarkBg px-2 py-0.5 rounded noc-border">
+                            {rca.id}
+                          </span>
+                          <span className="text-xs text-slate-400 font-mono-custom font-semibold">
+                            Resolved: {rca.resolvedTime}
+                          </span>
+                        </div>
+                        <h3 className="text-base font-bold text-slate-200 mt-1">{rca.title}</h3>
+                      </div>
+                      
+                      <span className="text-xs uppercase bg-nocGreen/10 text-nocGreen px-3 py-1.5 rounded font-bold tracking-wider font-mono-custom border border-nocGreen/20">
+                        Incident Duration: {rca.duration}
+                      </span>
+                    </div>
+
+                    {/* Double Column fields */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="bg-nocDarkBg p-4 rounded noc-border flex flex-col gap-1.5">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          Root Cause Analysis
+                        </span>
+                        <p className="text-xs leading-relaxed text-slate-300">
+                          {rca.cause}
+                        </p>
+                      </div>
+
+                      <div className="bg-nocDarkBg p-4 rounded noc-border flex flex-col gap-1.5">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          User Scope & Impact
+                        </span>
+                        <p className="text-xs leading-relaxed text-slate-300">
+                          {rca.impact}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Checkmarks list */}
+                    <div>
+                      <h4 className="text-xs uppercase font-bold tracking-wider text-slate-400 mb-2">
+                        Troubleshooting Steps Executed
+                      </h4>
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {rca.steps.map((step, idx) => (
+                          <li key={idx} className="flex gap-2.5 items-start text-xs text-slate-300">
+                            <span className="text-nocGreen font-semibold flex-shrink-0 text-sm select-none">
+                              ✓
+                            </span>
+                            <span>{step}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Permanent Fix Action */}
+                    <div className="bg-nocBlue/10 p-4 rounded border border-nocBlue/20 flex flex-col gap-1.5 mt-2">
+                      <span className="text-[10px] font-bold text-nocBlue uppercase tracking-wider">
+                        Permanent Architectural Fix Applied
+                      </span>
+                      <p className="text-xs text-slate-200">
+                        {rca.fix}
+                      </p>
+                    </div>
+
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* MODULE 5: SLA COMPLIANCE TRACKER */}
+            {activeTab === 'sla' && (
+              <div className="flex flex-col gap-6 animate-[fadeIn_0.2s_ease-out]">
+                
+                {/* Top KPI Grid */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  {SLA_KPI_SUMMARY.map((kpi, idx) => (
+                    <div key={idx} className="bg-nocCardBg p-5 rounded noc-border flex flex-col items-center justify-between text-center relative overflow-hidden">
+                      <span className="text-xs text-slate-400 font-semibold mb-2">{kpi.label}</span>
+                      
+                      <div className="flex flex-col my-1">
+                        <span className={`text-4xl font-light font-mono-custom tracking-tight ${kpi.color}`}>
+                          {kpi.value}
+                        </span>
+                        <span className="text-[10px] text-slate-500 tracking-wide font-medium mt-0.5">
+                          {kpi.unit}
+                        </span>
+                      </div>
+
+                      {kpi.badge ? (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded tracking-wide font-mono-custom mt-3 ${kpi.badgeColor}`}>
+                          {kpi.badge}
+                        </span>
+                      ) : (
+                        <div className="h-6"></div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* SLA Tiers Table */}
+                <div className="bg-nocCardBg rounded noc-border overflow-hidden">
+                  <div className="p-4 border-b border-slate-800/80 bg-slate-900/20">
+                    <h3 className="text-xs uppercase font-bold tracking-wider text-slate-400">
+                      ITIL MTTR Compliance Targets (Before vs After Improvements)
+                    </h3>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-800 font-semibold text-slate-400 bg-nocDarkBg/40">
+                          <th className="p-4">ITIL Tier</th>
+                          <th className="p-4">Incident Priority / Scope</th>
+                          <th className="p-4 font-mono-custom">Target MTTR</th>
+                          <th className="p-4 font-mono-custom">MTTR Before</th>
+                          <th className="p-4 font-mono-custom">MTTR After</th>
+                          <th className="p-4 font-mono-custom">Improvement</th>
+                          <th className="p-4">SLA Compliance</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {SLA_TIER_TABLE.map((row, idx) => {
+                          const imp = Math.round((1 - row.after / row.before) * 100);
+                          const isExcellent = row.compliance >= 98;
+                          const isWarning = row.compliance < 95;
+                          const barColor = isExcellent ? 'bg-nocGreen' : isWarning ? 'bg-nocRed' : 'bg-nocAmber';
+                          const textColor = isExcellent ? 'text-nocGreen' : isWarning ? 'text-nocRed' : 'text-nocAmber';
+                          
+                          const badgeStyle = row.tier === 'P1'
+                            ? 'bg-nocRed/10 text-nocRed border-nocRed/30'
+                            : row.tier === 'P2'
+                              ? 'bg-nocAmber/10 text-nocAmber border-nocAmber/30'
+                              : row.tier === 'P3'
+                                ? 'bg-nocBlue/10 text-nocBlue border-nocBlue/30'
+                                : 'bg-nocGreen/10 text-nocGreen border-nocGreen/30';
+
+                          return (
+                            <tr key={idx} className="border-b border-slate-900/60 hover:bg-slate-800/5 transition-colors">
+                              <td className="p-4">
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${badgeStyle} font-mono-custom`}>
+                                  {row.tier}
+                                </span>
+                              </td>
+                              <td className="p-4 font-semibold text-slate-200">{row.name}</td>
+                              <td className="p-4 font-mono-custom text-slate-400">{row.target} min</td>
+                              <td className="p-4 font-mono-custom text-nocRed">{row.before} min</td>
+                              <td className="p-4 font-mono-custom text-nocGreen font-semibold">{row.after} min</td>
+                              <td className="p-4 font-mono-custom text-nocGreen font-bold">↓ {imp}%</td>
+                              <td className="p-4">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-20 h-1.5 bg-nocDarkBg rounded overflow-hidden flex-shrink-0">
+                                    <div className={`h-full ${barColor}`} style={{ width: `${row.compliance}%` }}></div>
+                                  </div>
+                                  <span className={`font-mono-custom font-bold text-[11px] ${textColor}`}>
+                                    {row.compliance}%
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+              </div>
+            )}
+
+          </main>
+        </div>
+      );
+    }
+
+    // React 18 Rendering script
+    const container = document.getElementById('root');
+    const root = ReactDOM.createRoot(container);
+    root.render(<NetworkNocDashboard />);
+
+    // Default Export compatibility (safe for browser and modular imports)
+    if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
+      module.exports = NetworkNocDashboard;
+    } else if (typeof exports !== 'undefined') {
+      exports.default = NetworkNocDashboard;
+    } else {
+      window.NetworkNocDashboard = NetworkNocDashboard;
+    }
+
+  </script>
+</body>
+</html>
